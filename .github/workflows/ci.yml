@@ -6,9 +6,14 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check Python tools compile
-        run: python -m py_compile tools/*.py
+        shell: pwsh
+        run: |
+          Get-ChildItem tools\*.py | ForEach-Object {
+            python -m py_compile $_.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Build Windows runtime (stw.exe)
         shell: pwsh
         run: |
@@ -16,12 +21,13 @@ jobs:
             $cand = @("C:\msys64\mingw64\bin", "C:\ProgramData\mingw64\mingw64\bin") | Where-Object { Test-Path "$_\gcc.exe" } | Select-Object -First 1
             if ($cand) { $env:PATH = "$cand;$env:PATH" }
           }
+          gcc --version
           .\build.ps1
 
   macos:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Python tools compile
         run: python3 -m py_compile tools/*.py
       - name: "macOS runtime syntax check (no game needed)"
