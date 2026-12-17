@@ -1,0 +1,39 @@
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Python tools compile
+        run: python -m py_compile tools/*.py
+      - name: Build Windows runtime (stw.exe)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command gcc -ErrorAction SilentlyContinue)) {
+            $cand = @("C:\msys64\mingw64\bin", "C:\ProgramData\mingw64\mingw64\bin") | Where-Object { Test-Path "$_\gcc.exe" } | Select-Object -First 1
+            if ($cand) { $env:PATH = "$cand;$env:PATH" }
+          }
+          .\build.ps1
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python tools compile
+        run: python3 -m py_compile tools/*.py
+      - name: "macOS runtime syntax check (no game needed)"
+        run: |
+          set -e
+          for f in runtime/*.c runtime/*.m; do
+            case "$f" in
+              *_win32.c|runtime/gpu_d3d11.c|runtime/vsh_hlsl.c|runtime/psh_hlsl.c) continue ;;
+            esac
+            echo "== $f"
+            clang -w -fobjc-arc -fsyntax-only -I runtime "$f"
+          done
+      - name: Shell scripts parse
+        run: |
+          for f in scripts/*.sh; do bash -n "$f"; done

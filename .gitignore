@@ -1,0 +1,63 @@
+# Game data and anything derived from it: never commit these. The game is copyrighted; you supply your own disc.
+game/
+game_disc/
+game_disc.partial/
+*.iso
+*.xbe
+*.xiso
+*.pak
+*.pss
+*.xbx
+*.bin
+*.dat
+*.stm
+
+# Generated outputs & compiled binaries
+analysis/
+build/
+build2/
+lifted/
+work/
+lifted.c
+lifted.c.json
+ktable.c
+libstubs.c
+*.exe
+*.dll
+*.dll.a
+*.dylib
+*.o
+*.obj
+*.lib
+*.pdb
+*.addon32
+*.addon64
+
+# Machine-local runtime state & external overlays (ReShade / DLSS Swapper)
+save/
+stw_settings.txt
+stw.log
+stw_input.log
+*.log
+*.bak
+ReShade*.ini
+reshade-shaders/
+_DLSS5_Backup/
+.profiles/
+manifest.json*
+
+# Python & IDE/OS artifacts
+.venv/
+venv/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+*.dSYM/
+
+# Fetched on demand (scripts/fetch_oovpa.sh / fetch_oovpa.ps1): third-party signature database
+tools/oovpa/
+
+# Debug dumps
+*.ppm
+*.wav
