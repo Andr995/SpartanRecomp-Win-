@@ -58,6 +58,17 @@ $RtSrcs = @(
 $CFlags = @("-w", "-ffp-contract=off", "-D_FILE_OFFSET_BITS=64", "-I", "runtime", "-I", $Build, "-O2", "-g")
 $Libs = @("-mwindows", "-Wl,--stack,16777216", "-ld3d11", "-ldxgi", "-ld3dcompiler_47", "-lwinmm", "-lgdi32", "-lcomctl32", "-lcomdlg32", "-lshell32", "-lole32", "-luuid")
 
+$ResObjs = @()
+if ((Test-Path "runtime\stw.rc") -and (Test-Path "assets\stw.ico")) {
+    $wr = Get-Command windres -ErrorAction SilentlyContinue
+    if (-not $wr) { $wr = Get-Command llvm-windres -ErrorAction SilentlyContinue }
+    if ($wr) {
+        & $wr.Source -I . "runtime/stw.rc" -O coff -o "$Build\stw_res.o"
+        if ($LASTEXITCODE -ne 0) { throw "Failed compiling runtime/stw.rc" }
+        $ResObjs = @("$Build\stw_res.o")
+    }
+}
+
 if ($Static) {
     if (-not (Test-Path "$Build\lifted.c")) {
         throw "build\lifted.c not found. Run .\scripts\prepare.ps1 <disc.iso> first, or omit -Static to build the standalone app."
@@ -84,14 +95,14 @@ if ($Static) {
     if ($LASTEXITCODE -ne 0) { throw "Failed compiling gametables.c" }
 
     Write-Host "== Linking static developer build -> $Build\stw.exe"
-    & $CC @CFlags -DSTW_RUNTIME -DSTW_STATIC -o "$Build\stw.exe" @RtSrcs "$Build\ktable.c" "$Build\libstubs.c" "@$Build/lifted_chunks/objs.rsp" "$Build\gametables.o" @Libs
+    & $CC @CFlags -DSTW_RUNTIME -DSTW_STATIC -o "$Build\stw.exe" @RtSrcs @ResObjs "$Build\ktable.c" "$Build\libstubs.c" "@$Build/lifted_chunks/objs.rsp" "$Build\gametables.o" @Libs
     if ($LASTEXITCODE -ne 0) { throw "Failed linking static stw.exe" }
 } else {
     Write-Host "== Building standalone Windows runtime -> $Build\stw.exe (+ $Build\libstw.dll.a)"
     & $CC @CFlags -DSTW_RUNTIME `
         "-Wl,--export-all-symbols" `
         "-Wl,--out-implib,$Build/libstw.dll.a" `
-        -o "$Build\stw.exe" @RtSrcs @Libs
+        -o "$Build\stw.exe" @RtSrcs @ResObjs @Libs
     if ($LASTEXITCODE -ne 0) { throw "Failed building stw.exe" }
 }
 

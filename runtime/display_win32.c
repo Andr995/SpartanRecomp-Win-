@@ -903,6 +903,14 @@ static LRESULT CALLBACK launcher_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     return DefWindowProcA(hwnd, msg, wp, lp);
 }
 
+static void set_app_icons(WNDCLASSEXA *wc) {
+    wc->hIcon = LoadIconA(wc->hInstance, MAKEINTRESOURCEA(1));
+    if (!wc->hIcon) wc->hIcon = LoadIconA(NULL, IDI_APPLICATION);
+    wc->hIconSm = (HICON)LoadImageA(wc->hInstance, MAKEINTRESOURCEA(1), IMAGE_ICON,
+                                    GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);
+    if (!wc->hIconSm) wc->hIconSm = wc->hIcon;
+}
+
 static void run_launcher_win32(void) {
     memset(&g_lu, 0, sizeof g_lu);
     g_lu.rec_action = -1;
@@ -921,7 +929,7 @@ static void run_launcher_win32(void) {
     wc.lpfnWndProc = launcher_proc;
     wc.hInstance = GetModuleHandleA(NULL);
     wc.hCursor = LoadCursorA(NULL, IDC_ARROW);
-    wc.hIcon = LoadIconA(NULL, IDI_APPLICATION);
+    set_app_icons(&wc);
     wc.hbrBackground = (HBRUSH)(COLOR_BTNFACE + 1);
     wc.lpszClassName = "StwLauncherWnd";
     RegisterClassExA(&wc);
@@ -1806,7 +1814,7 @@ void display_main_loop(void (*start_guest)(void)) {
     wc.lpfnWndProc = game_wnd_proc;
     wc.hInstance = GetModuleHandleA(NULL);
     wc.hCursor = LoadCursorA(NULL, IDC_ARROW);
-    wc.hIcon = LoadIconA(NULL, IDI_APPLICATION);
+    set_app_icons(&wc);
     wc.hbrBackground = (HBRUSH)GetStockObject(BLACK_BRUSH);
     wc.lpszClassName = "StwGameWnd";
     RegisterClassExA(&wc);
