@@ -32,7 +32,7 @@
 
 ## 🙏 Credits & Upstream
 
-This repository (`Andr995/spartan-total-warrior-recomp-windows`) is a **native Windows x86_64 port and enhancement fork** of the original macOS Apple Silicon / Metal project created by [**ze-castro**](https://github.com/ze-castro):
+This repository (`Andr995/SpartanRecomp-Win-`) is a **native Windows x86_64 port and enhancement fork** of the original macOS Apple Silicon / Metal project created by [**ze-castro**](https://github.com/ze-castro):
 
 - **Original repository:** [**ze-castro/spartan-total-warrior-recomp**](https://github.com/ze-castro/spartan-total-warrior-recomp)
 - All core x86 static lifting (`tools/lift.py`, `tools/discover.py`), Xbox kernel & NV2A hardware modeling (`runtime/kernel.c`, `runtime/nv2a.c`), DirectSound software mixer (`runtime/audio.c`), and macOS Metal backend belong to [**ze-castro**](https://github.com/ze-castro).
@@ -75,8 +75,8 @@ Compared to the upstream macOS-only repository (`Metal` + `Cocoa`), this fork ad
 ### Quick Start (Standalone Launcher Mode — Recommended)
 
 ```bat
-git clone https://github.com/Andr995/spartan-total-warrior-recomp-windows.git
-cd spartan-total-warrior-recomp-windows
+git clone https://github.com/Andr995/SpartanRecomp-Win-.git
+cd SpartanRecomp-Win-
 build.bat
 Play.bat
 ```
