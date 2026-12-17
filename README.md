@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/logo.png" alt="Spartan: Total Warrior Recomp" width="640">
+  <img src="assets/logo-win.jpg" alt="SpartanRecomp-Win" width="360">
 </p>
 
 <p align="center">
