@@ -53,17 +53,6 @@ Compared to the upstream macOS-only repository (`Metal` + `Cocoa`), this fork ad
 | **Live In-Game Hotkeys** | `F4` cycle color profile, `F5` instant A/B toggle for all post-processing filters, `F6` live AA cycle, `F7` sharpening cycle, `F9` cursor release/capture (in addition to `F1`/`F2` resolution, `F3` HUD, `F10`/`Alt+Enter` fullscreen). |
 | **DX11 / ReShade Hook Ready** | Explicit `dxgi.dll` + `d3d11.dll` imports, `DXGI_USAGE_SHADER_INPUT` swapchain, non-MSAA depth buffers created as `DXGI_FORMAT_R32G8X24_TYPELESS` (`D3D11_BIND_SHADER_RESOURCE`), and `Play.bat` starting from `build\`. |
 
-<table>
-  <tr>
-    <td align="center"><img src="docs/images/launcher-display.png" width="380" alt="Launcher: display"><br><sub>Original launcher layout (Windows adds Language & inline preparation)</sub></td>
-    <td align="center"><img src="docs/images/launcher-controls.png" width="380" alt="Launcher: controls"><br><sub>Every keyboard and mouse action is rebindable</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/images/launcher-controller.png" width="380" alt="Launcher: controller"><br><sub>Controller mapping, dead zones and rumble</sub></td>
-    <td align="center"><img src="docs/images/launcher-quality.png" width="380" alt="Launcher: quality"><br><sub>Quality tab (Windows expands AA to 8x/hybrid, 16x Aniso & Color profiles)</sub></td>
-  </tr>
-</table>
-
 ## 🛠️ Build & Play on Windows
 
 ### Prerequisites
