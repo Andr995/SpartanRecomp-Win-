@@ -3,14 +3,13 @@
 </p>
 
 <p align="center">
-  <b>The original Xbox game, running natively on Windows x86_64 (and Apple Silicon macOS).</b><br>
+  <b>The original Xbox game, running natively on Windows x86_64.</b><br>
   Not an emulator: the game's own x86 code is statically recompiled into native machine code on your PC.
 </p>
 
 <p align="center">
   <img alt="Windows x86_64" src="https://img.shields.io/badge/Windows-x86__64-0078D6?style=for-the-badge&logo=windows&logoColor=white">
   <img alt="Direct3D 11" src="https://img.shields.io/badge/graphics-Direct3D%2011-107C10?style=for-the-badge">
-  <img alt="macOS Apple Silicon" src="https://img.shields.io/badge/macOS-Apple%20Silicon-1f6feb?style=for-the-badge&logo=apple&logoColor=white">
   <a href="LICENSE"><img alt="License: Unlicense" src="https://img.shields.io/badge/license-Unlicense-2ea44f?style=for-the-badge"></a>
 </p>
 
@@ -88,18 +87,6 @@ If you prefer a single static executable without `lifted.dll`:
 .\build.ps1 -Static
 .\build\stw.exe
 ```
-
-## 🍎 Build on macOS (Apple Silicon)
-
-Original macOS Apple Silicon / Metal support remains intact:
-
-```sh
-scripts/prepare.sh "/path/to/Spartan - Total Warrior (Europe).iso"
-make
-./build/stw
-```
-
-See [docs/BUILDING.md](docs/BUILDING.md) for full macOS details and `scripts/make_app.sh`.
 
 ## 🎮 Controls & Hotkeys
 
