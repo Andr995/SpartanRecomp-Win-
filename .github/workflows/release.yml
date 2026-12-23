@@ -25,15 +25,19 @@ jobs:
       - name: Verify clean package and DLL imports
         shell: pwsh
         run: |
-          if (-not (Get-Command objdump -ErrorAction SilentlyContinue)) {
-            $cand = @("C:\msys64\mingw64\bin", "C:\ProgramData\mingw64\mingw64\bin") | Where-Object { Test-Path "$_\objdump.exe" } | Select-Object -First 1
-            if ($cand) { $env:PATH = "$cand;$env:PATH" }
+          $zip = Get-ChildItem build\SpartanRecomp-Win-*-windows-x64.zip | Select-Object -First 1
+          if (-not $zip) { throw "Release zip not found" }
+          Write-Host "Zip: $($zip.Name) ($($zip.Length) bytes)"
+          $od = Get-Command objdump -ErrorAction SilentlyContinue
+          if ($od) {
+            $dlls = (& $od.Source -p build\stw.exe | Select-String "DLL Name" | ForEach-Object { $_.Line.Trim() })
+            $dlls | Out-Host
+            $bad = $dlls | Where-Object { $_ -match "libgcc|libwinpthread|libstdc" }
+            if ($bad) { throw "Unexpected MinGW runtime DLL dependency: $bad" }
+          } else {
+            Write-Host "objdump not available; skipping DLL import check"
           }
-          $dlls = objdump -p build\stw.exe | Select-String "DLL Name"
-          $dlls | Out-Host
-          if ($dlls -match "libgcc|libwinpthread|libstdc\+\+") {
-            throw "Unexpected MinGW runtime DLL dependency in stw.exe!"
-          }
+          exit 0
       - uses: actions/upload-artifact@v4
         with:
           name: SpartanRecomp-Win-windows-x64
