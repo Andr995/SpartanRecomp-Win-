@@ -56,7 +56,7 @@ $RtSrcs = @(
 )
 
 $CFlags = @("-w", "-ffp-contract=off", "-D_FILE_OFFSET_BITS=64", "-I", "runtime", "-I", $Build, "-O2", "-g")
-$Libs = @("-mwindows", "-Wl,--stack,16777216", "-ld3d11", "-ldxgi", "-ld3dcompiler_47", "-lwinmm", "-lgdi32", "-lcomctl32", "-lcomdlg32", "-lshell32", "-lole32", "-luuid")
+$Libs = @("-mwindows", "-static-libgcc", "-Wl,--stack,16777216", "-ld3d11", "-ldxgi", "-ld3dcompiler_47", "-lwinmm", "-lgdi32", "-lcomctl32", "-lcomdlg32", "-lshell32", "-lole32", "-luuid")
 
 $ResObjs = @()
 if ((Test-Path "runtime\stw.rc") -and (Test-Path "assets\stw.ico")) {
