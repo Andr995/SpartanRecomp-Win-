@@ -3,6 +3,9 @@
 #ifndef STW_PREPARE_H
 #define STW_PREPARE_H
 #include <stddef.h>
+#ifdef _WIN32
+int stw_prepare_cli(const char *source);  /* ISO, extracted folder or NULL to reuse the installed disc */
+#endif
 int stw_lifted_ready(void);       /* 1 when the translated code for this game and runtime build exists (always 1 in a developer build that links it in) */
 typedef void (*StwPrepLog)(const char *line, void *ctx);
 typedef void (*StwPrepStep)(int index, int total, const char *title, void *ctx);

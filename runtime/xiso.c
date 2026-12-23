@@ -57,7 +57,12 @@ static void visit(XIso *x, const uint8_t *data, uint32_t len, uint32_t off, cons
     if ((uint64_t)off * 4 + 14 + nlen > len) return;
     if (left) visit(x, data, len, left, rel, out, depth + 1);
     Entry e = { {0}, sector, size, (attr & 0x10) != 0 };
-    snprintf(e.name, sizeof e.name, "%s%.*s", rel, nlen, (const char *)p + 14);
+    /* A disc entry must be one filename, never a path outside the extraction folder. */
+    const char *name = (const char *)p + 14;
+    if (!nlen || name[nlen - 1] == '.' || name[nlen - 1] == ' ' ||
+        memchr(name, '\0', nlen) || memchr(name, '/', nlen) ||
+        memchr(name, '\\', nlen) || memchr(name, ':', nlen) ||
+        snprintf(e.name, sizeof e.name, "%s%.*s", rel, nlen, name) >= (int)sizeof e.name) return;
     list_add(out, &e);
     if (e.dir && size) {
         uint8_t *sub = read_at(x, sector, size);

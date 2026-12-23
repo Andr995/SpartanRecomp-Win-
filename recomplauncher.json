@@ -1,0 +1,105 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Spartan: Total Warrior",
+  "repo": "Andr995/SpartanRecomp-Win-",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Spartan: Total Warrior (original Xbox, PAL / Europe)",
+      "help": "Choose your Xbox ISO or the extracted folder containing default.xbe. Setup needs Python 3.9+ and MinGW-w64 GCC or Clang on PATH.",
+      "formats": [
+        { "type": "file", "extensions": ["iso", "xiso"] },
+        { "type": "folder" }
+      ],
+      "check": { "xdvdfs": "default.xbe", "file": "default.xbe" }
+    }
+  ],
+  "prepare": {
+    "program": ["stw.exe"],
+    "args": ["--prepare", "--game={input:game}"],
+    "label": "Prepare the Xbox files and compile the Windows game library",
+    "keeps_copy": true,
+    "done": ["{data}/game_disc/default.xbe", "{data}/game_disc/data.pak"]
+  },
+  "start": {
+    "program": ["stw.exe"],
+    "env": { "STW_GAME": "{data}/game_disc" }
+  },
+  "folders": {
+    "game": [{ "path": "{data}/game_disc" }],
+    "logs": [{ "path": "{data}" }]
+  },
+  "saves": ["{data}/save"],
+  "config": [
+    { "format": "ini", "file": [{ "path": "{data}/stw_settings.txt" }], "ensure": { "launcher": "0" } }
+  ],
+  "settings": [
+    {
+      "id": "resolution",
+      "label": "Internal resolution",
+      "defaults": { "res": "2" },
+      "choices": [
+        { "label": "Original (480p)", "set": { "res": "0" } },
+        { "label": "720p", "set": { "res": "1" } },
+        { "label": "1080p", "set": { "res": "2" } },
+        { "label": "1440p", "set": { "res": "3" } },
+        { "label": "2160p", "set": { "res": "4" } }
+      ]
+    },
+    {
+      "id": "aspect",
+      "label": "Aspect ratio",
+      "defaults": { "widescreen": "0" },
+      "choices": [
+        { "label": "4:3", "set": { "widescreen": "0" } },
+        { "label": "16:9", "set": { "widescreen": "1" } }
+      ]
+    },
+    {
+      "id": "fullscreen",
+      "label": "Display mode",
+      "defaults": { "fullscreen": "0" },
+      "choices": [
+        { "label": "Windowed", "set": { "fullscreen": "0" } },
+        { "label": "Fullscreen", "set": { "fullscreen": "1" } }
+      ]
+    },
+    {
+      "id": "vsync",
+      "label": "V-Sync",
+      "defaults": { "vsync": "0" },
+      "choices": [
+        { "label": "Off", "set": { "vsync": "0" } },
+        { "label": "On", "set": { "vsync": "1" } }
+      ]
+    },
+    {
+      "id": "language",
+      "label": "Game language",
+      "choices": [
+        { "label": "English", "set": { "language": "1" } },
+        { "label": "Deutsch", "set": { "language": "3" } },
+        { "label": "Français", "set": { "language": "4" } },
+        { "label": "Español", "set": { "language": "5" } },
+        { "label": "Italiano", "set": { "language": "6" } }
+      ]
+    },
+    {
+      "id": "launcher",
+      "label": "Show the native launcher",
+      "help": "Open the controller, keyboard, mouse and advanced graphics options before playing.",
+      "defaults": { "launcher": "0" },
+      "choices": [
+        { "label": "Off", "set": { "launcher": "0" } },
+        { "label": "On", "set": { "launcher": "1" } }
+      ]
+    }
+  ],
+  "system": {
+    "windows": { "version": "10" },
+    "minimum": { "os": "Windows 10 / 11 (64-bit)", "gpu": "Direct3D 11", "storage": "12 GB" },
+    "notes": "Setup requires Python 3.9+ and MinGW-w64 GCC or LLVM Clang in PATH."
+  }
+}

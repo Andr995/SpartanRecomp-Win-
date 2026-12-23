@@ -1,6 +1,12 @@
-# SpartanRecomp-Win v1.0.0
+# SpartanRecomp-Win v1.0.1
 
-Native **Windows x64** static recompilation of **Spartan: Total Warrior** (Original Xbox, PAL/Europe), ported from the original Apple Silicon project [`stw-recomp/spartan-total-warrior-recomp`](https://github.com/stw-recomp/spartan-total-warrior-recomp).
+Native **Windows x64** static recompilation of **Spartan: Total Warrior** (Original Xbox, PAL/Europe), based on [ze-castro/spartan-total-warrior-recomp](https://github.com/ze-castro/spartan-total-warrior-recomp).
+
+## New in 1.0.1
+
+* The Windows ZIP includes **recomplauncher.json** beside **stw.exe**. RecompLauncher can prepare the game from your Xbox ISO or extracted folder and launch it directly.
+* Change the resolution, aspect ratio, display mode, V-Sync and language in RecompLauncher. Enable the native launcher for more settings.
+* RecompLauncher keeps its own data and saves under **recompdata**. Existing standalone saves stay in their original location.
 
 > **No copyrighted game files are included.** You must supply your own PAL/Europe Xbox `.iso` or extracted game folder (`default.xbe`). On first run, the launcher translates your game executable into a native Windows DLL locally on your PC.
 
@@ -13,7 +19,6 @@ Native **Windows x64** static recompilation of **Spartan: Total Warrior** (Origi
 
 ## How to run
 
-1. Extract `SpartanRecomp-Win-v1.0.0-windows-x64.zip` anywhere (or install directly via **RecompLauncher**).
-2. Make sure you have **Python 3** and a C compiler (**MinGW-w64 `gcc`** or **LLVM `clang`**) installed in `PATH` for the one-time first-run translation step.
-3. Launch **`stw.exe`**, select your PAL `.iso` or extracted game folder, and click **Play**.
-4. Your settings, saves, and compiled `lifted.dll` are stored in `%APPDATA%\Spartan Total Warrior Recomp\`.
+1. Install **Python 3.9+** and **MinGW-w64 GCC** or **LLVM Clang** in `PATH`. Allow about 12 GB of free space for setup.
+2. In **RecompLauncher**, select your PAL Xbox ISO or extracted folder, wait for setup to finish, then press **Play**.
+3. For standalone use, extract `SpartanRecomp-Win-v1.0.1-windows-x64.zip` into a new folder and run **stw.exe**. Standalone data normally lives in `%APPDATA%\Spartan Total Warrior Recomp`.

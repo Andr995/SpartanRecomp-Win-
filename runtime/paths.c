@@ -47,7 +47,9 @@ static void make_dirs_recursive(const char *dir) {
 const char *stw_data_dir(void) {
     static char dir[1024];
     if (dir[0]) return dir;
-    if (getenv("STW_HOME")) snprintf(dir, sizeof dir, "%s", getenv("STW_HOME"));
+    const char *launcher = getenv("RECOMPLAUNCHER_DATA");
+    if (launcher && *launcher) snprintf(dir, sizeof dir, "%s", launcher);
+    else if (getenv("STW_HOME")) snprintf(dir, sizeof dir, "%s", getenv("STW_HOME"));
     else if (!access("game/default.xbe", R_OK) || !access("stw_settings.txt", R_OK) || !access("save", R_OK)) snprintf(dir, sizeof dir, ".");
     else {
 #ifdef _WIN32

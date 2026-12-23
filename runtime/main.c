@@ -11,6 +11,7 @@
 #include <unistd.h>
 #ifdef _WIN32
 #include "win_compat.h"
+#include "prepare.h"
 #include <mmsystem.h>
 #else
 #include <execinfo.h>
@@ -281,6 +282,13 @@ static void start_windowed(void) {                            /* called by the w
 
 int main(int argc, char **argv) {
 #ifdef _WIN32
+    if (argc > 1 && !strcmp(argv[1], "--prepare")) {
+        if (argc == 2) return stw_prepare_cli(NULL);
+        if (argc == 3 && !strncmp(argv[2], "--game=", 7) && argv[2][7])
+            return stw_prepare_cli(argv[2] + 7);
+        fprintf(stderr, "Usage: stw.exe --prepare [--game=<Xbox ISO or folder>]\n");
+        return 2;
+    }
     timeBeginPeriod(1);
     AddVectoredExceptionHandler(1, win_veh_handler);
 #else

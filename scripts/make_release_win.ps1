@@ -42,7 +42,7 @@ if ($LASTEXITCODE -ne 0) { throw "fetch_oovpa.ps1 failed" }
 
 $StageRoot = Join-Path $Root "build\release_stage"
 $PkgDir = Join-Path $StageRoot "SpartanRecomp-Win"
-if (Test-Path $StageRoot) { Remove-Item -Recurse -Force $StageRoot }
+if (Test-Path $PkgDir) { Remove-Item -LiteralPath $PkgDir -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $PkgDir | Out-Null
 
 Write-Host "== Staging portable Windows release folder -> $PkgDir"
@@ -115,6 +115,12 @@ $buildId = ([System.BitConverter]::ToString($sha.ComputeHash($bytes)).Replace("-
 Set-Content -Path "$PkgDir\build_id.txt" -Value $buildId -Encoding ASCII
 Write-Host "Build ID: $buildId"
 
+# Match stw_lifted_path() so losing the DLL or changing builds triggers setup again.
+$manifest = Get-Content -LiteralPath "recomplauncher.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+$xbeId = (Get-Content "runtime\data\supported_xbe.sha256" -Raw).Trim().Substring(0, 8)
+$manifest.prepare.done += "{data}/lifted/$xbeId-$buildId/lifted.dll"
+[IO.File]::WriteAllText("$PkgDir\recomplauncher.json", ($manifest | ConvertTo-Json -Depth 16))
+
 # Safety check: verify zero game-derived or stray files exist in the package
 $Forbidden = Get-ChildItem $PkgDir -Recurse -File | Where-Object {
     $_.Name -like "lifted*" -or
@@ -130,7 +136,18 @@ if ($Forbidden) {
 $OutZip = Join-Path $Root "build\SpartanRecomp-Win-v$Version-windows-x64.zip"
 if (Test-Path $OutZip) { Remove-Item -Force $OutZip }
 Write-Host "== Creating release archive -> $OutZip"
-Compress-Archive -Path $PkgDir -DestinationPath $OutZip -CompressionLevel Optimal
+Compress-Archive -Path "$PkgDir\*" -DestinationPath $OutZip -CompressionLevel Optimal
+
+# Check the archive itself, including the exact case and layout read by RecompLauncher.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$archive = [IO.Compression.ZipFile]::OpenRead($OutZip)
+try {
+    foreach ($entry in @("recomplauncher.json", "stw.exe", "libstw.dll.a", "tools/lift.py", "build_id.txt")) {
+        if (-not $archive.GetEntry($entry)) { throw "Missing release file: $entry" }
+    }
+} finally {
+    $archive.Dispose()
+}
 
 $zipInfo = Get-Item $OutZip
 Write-Host "Built: $($zipInfo.FullName) ($([math]::Round($zipInfo.Length / 1MB, 2)) MB)"

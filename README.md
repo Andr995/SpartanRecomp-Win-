@@ -60,6 +60,12 @@ Compared to the upstream macOS-only repository (`Metal` + `Cocoa`), this fork ad
 - **Python 3.9+** (`python` in `PATH`) and **Git** (used automatically on first run to fetch the open-source OOVPA database into `tools/oovpa/`).
 - Your own **Xbox PAL / Europe** copy of *Spartan: Total Warrior* (`.iso` image or extracted folder containing `default.xbe`) and ~12 GB of free disk space.
 
+### RecompLauncher (Windows x64)
+
+Install the Windows release through RecompLauncher. Select the PAL Xbox ISO or extracted game folder in Easy Setup. The first run copies the game into `recompdata/game_disc` and compiles the library locally. Keep Python and your compiler available for updates.
+
+RecompLauncher stores settings, saves and builds under `RECOMPLAUNCHER_DATA` (normally `recompdata` in the installation). Standalone saves stay separate. To remap controls or change advanced graphics settings, enable **Show the native launcher** or hold Alt when starting the game.
+
 ### Quick Start (Standalone Launcher Mode — Recommended)
 
 ```bat

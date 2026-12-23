@@ -28,6 +28,8 @@ jobs:
           $zip = Get-ChildItem build\SpartanRecomp-Win-*-windows-x64.zip | Select-Object -First 1
           if (-not $zip) { throw "Release zip not found" }
           Write-Host "Zip: $($zip.Name) ($($zip.Length) bytes)"
+          python scripts/test_release_win.py $zip.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $od = Get-Command objdump -ErrorAction SilentlyContinue
           if ($od) {
             $dlls = (& $od.Source -p build\stw.exe | Select-String "DLL Name" | ForEach-Object { $_.Line.Trim() })

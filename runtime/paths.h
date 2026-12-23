@@ -2,7 +2,7 @@
 #ifndef STW_PATHS_H
 #define STW_PATHS_H
 #include <stddef.h>
-const char *stw_data_dir(void);                       /* STW_HOME, else "." when run from a project folder that already has game/, save/ or settings,
+const char *stw_data_dir(void);                       /* RECOMPLAUNCHER_DATA, STW_HOME, else "." when run from a project folder that already has game/, save/ or settings,
                                                          else ~/Library/Application Support/Spartan Total Warrior Recomp */
 void stw_path(char *out, size_t n, const char *rel);  /* <data dir>/<rel> */
 const char *stw_game_root(void);                      /* folder holding the extracted disc (default.xbe, *.pak, ...): STW_GAME, the saved choice, or <data dir>/game */

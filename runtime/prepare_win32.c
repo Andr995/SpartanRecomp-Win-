@@ -11,6 +11,7 @@
 #include <unistd.h>
 #include "prepare.h"
 #include "paths.h"
+#include "xiso.h"
 
 int stw_lifted_ready(void) {
 #ifdef STW_STATIC
@@ -38,6 +39,12 @@ static void mkdirs(const char *path) {
 }
 
 static void rmdirs_win(const char *dir) {
+    DWORD attr = GetFileAttributesA(dir);
+    if (attr == INVALID_FILE_ATTRIBUTES) return;
+    if (attr & FILE_ATTRIBUTE_REPARSE_POINT) {
+        RemoveDirectoryA(dir);
+        return;
+    }
     char pat[1400];
     snprintf(pat, sizeof pat, "%s\\*", dir);
     for (char *q = pat; *q; q++) if (*q == '/') *q = '\\';
@@ -70,16 +77,19 @@ static int copy_tree_win(const char *src, const char *dst) {
     do {
         if (!strcmp(fd.cFileName, ".") || !strcmp(fd.cFileName, "..") || !strcmp(fd.cFileName, "__pycache__")) continue;
         char sp[1400], dp[1400];
-        snprintf(sp, sizeof sp, "%s/%s", src, fd.cFileName);
-        snprintf(dp, sizeof dp, "%s/%s", dst, fd.cFileName);
-        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-            if (copy_tree_win(sp, dp)) { FindClose(h); return -1; }
-        } else {
-            CopyFileA(sp, dp, FALSE);
+        int ok = !(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) &&
+                 snprintf(sp, sizeof sp, "%s/%s", src, fd.cFileName) < (int)sizeof sp &&
+                 snprintf(dp, sizeof dp, "%s/%s", dst, fd.cFileName) < (int)sizeof dp;
+        if (ok && (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) ok = copy_tree_win(sp, dp) == 0;
+        else if (ok) ok = CopyFileA(sp, dp, FALSE);
+        if (!ok) {
+            FindClose(h);
+            return -1;
         }
     } while (FindNextFileA(h, &fd));
+    DWORD status = GetLastError();
     FindClose(h);
-    return 0;
+    return status == ERROR_NO_MORE_FILES ? 0 : -1;
 }
 
 /* Quote one command-line argument for Windows CreateProcessA */
@@ -317,8 +327,8 @@ int stw_prepare_game(const char *game_root, StwPrepLog log, StwPrepStep step, vo
     snprintf(res_rt, sizeof res_rt, "%s/runtime", res_abs);
     snprintf(ws_analysis, sizeof ws_analysis, "%s/analysis", wsp);
     snprintf(ws_build, sizeof ws_build, "%s/build", wsp);
-    copy_tree_win(res_tools, ws_tools);
-    copy_tree_win(res_rt, ws_rt);
+    if (copy_tree_win(res_tools, ws_tools) || copy_tree_win(res_rt, ws_rt))
+        FAIL("Could not copy the translator tools into the build folder.");
     mkdirs(ws_analysis);
     mkdirs(ws_build);
 
@@ -424,4 +434,125 @@ int stw_prepare_game(const char *game_root, StwPrepLog log, StwPrepStep step, vo
     return 0;
 #undef FAIL
 #undef STEP
+}
+
+static void cli_log(const char *line, void *ctx) {
+    fprintf(stderr, "%s\n", line);
+}
+
+static void cli_step(int index, int total, const char *title, void *ctx) {
+    printf("progress %.3f %s\n", 0.2 + 0.8 * index / total, title);
+}
+
+static int cli_extract(uint64_t done, uint64_t total, const char *name, void *ctx) {
+    int *last = ctx;
+    int pct = total ? (int)(100 * done / total) : 0;
+    if (pct > *last) {
+        printf("progress %.3f Extracting Xbox disc (%d%%)\n", 0.002 * pct, pct);
+        *last = pct;
+    }
+    return 0;
+}
+
+static int game_files_ready(const char *dir, char *err, size_t n) {
+    char pak[1200];
+    if (!stw_game_valid(dir, err, n)) return 0;
+    snprintf(pak, sizeof pak, "%s/data.pak", dir);
+    if (!access(pak, R_OK)) return 1;
+    snprintf(err, n, "Missing data.pak. Choose the full extracted game folder.");
+    return 0;
+}
+
+static int path_in_dir(const char *path, const char *dir) {
+    size_t n = strlen(dir);
+    while (n && dir[n - 1] == '\\') n--;
+    return !_strnicmp(path, dir, n) && (!path[n] || path[n] == '\\');
+}
+
+/* Stage the copy separately. An interrupted extraction must not satisfy prepare.done. */
+static int install_disc(const char *source, XIso *disc, const char *root) {
+    char tmp[1100], src[1400], partial[1400], err[512] = "";
+    stw_path(tmp, sizeof tmp, "game_disc.partial");
+    if (!_fullpath(src, source, sizeof src) || !_fullpath(partial, tmp, sizeof partial) ||
+        path_in_dir(src, partial) || path_in_dir(partial, src)) {
+        puts("wrong-input game Choose a copy outside the setup workspace.");
+        return 2;
+    }
+    rmdirs_win(tmp);
+    if (!CreateDirectoryA(tmp, NULL)) {
+        fprintf(stderr, "Cannot create the temporary game folder. Check write permissions.\n");
+        return 1;
+    }
+    int pct = 0;
+    puts("progress 0 Copying game files");
+    int rc = disc ? xiso_extract(disc, tmp, cli_extract, &pct, err, sizeof err)
+                  : copy_tree_win(source, tmp);
+    if (rc || !game_files_ready(tmp, err, sizeof err)) {
+        fprintf(stderr, "Cannot copy the game files: %s\n", err[0] ? err : "Check free space and folder permissions.");
+        return 1;
+    }
+    /* Preserve an incomplete installation when repairing a missing file. */
+    char backup[1200];
+    snprintf(backup, sizeof backup, "%s.previous", root);
+    int repair = GetFileAttributesA(root) != INVALID_FILE_ATTRIBUTES;
+    if (repair && !MoveFileA(root, backup)) {
+        fprintf(stderr, "Cannot move the incomplete game_disc folder to game_disc.previous.\n");
+        return 1;
+    }
+    if (!MoveFileA(tmp, root)) {
+        if (repair) MoveFileA(backup, root);
+        fprintf(stderr, "Cannot move the copied files into game_disc.\n");
+        return 1;
+    }
+    return 0;
+}
+
+/* RecompLauncher invokes this without a window. An update may omit the source. */
+int stw_prepare_cli(const char *source) {
+    char root[1100], err[512];
+    setvbuf(stdout, NULL, _IONBF, 0);
+    puts("progress 0 Checking Xbox game files");
+    stw_path(root, sizeof root, "game_disc");
+    int installed = game_files_ready(root, err, sizeof err);
+    if (source) {
+        DWORD attr = GetFileAttributesA(source);
+        if (attr == INVALID_FILE_ATTRIBUTES) {
+            puts("wrong-input game Cannot open that ISO or folder.");
+            return 2;
+        }
+        XIso *disc = NULL;
+        if (attr & FILE_ATTRIBUTE_DIRECTORY) {
+            if (!game_files_ready(source, err, sizeof err)) {
+                printf("wrong-input game %s\n", err);
+                return 2;
+            }
+        } else {
+            disc = xiso_open(source);
+            uint32_t size = 0;
+            uint8_t *xbe = disc ? xiso_read_file(disc, "default.xbe", &size) : NULL;
+            int ok = xbe && stw_bytes_match_build(xbe, size);
+            free(xbe);
+            if (!ok) {
+                xiso_close(disc);
+                puts("wrong-input game Choose a Spartan: Total Warrior Xbox PAL / Europe ISO.");
+                return 2;
+            }
+        }
+        /* All accepted sources have the same PAL executable. */
+        int rc = installed ? 0 : install_disc(source, disc, root);
+        xiso_close(disc);
+        if (rc) return rc;
+    } else if (!installed) {
+        puts("wrong-input game Select the PAL / Europe Xbox ISO or extracted game folder.");
+        return 2;
+    }
+    if (stw_lifted_ready()) {
+        puts("progress 1 Already built");
+        return 0;
+    }
+    if (stw_prepare_game(root, cli_log, cli_step, NULL, NULL, err, sizeof err)) {
+        fprintf(stderr, "%s\n", err);
+        return 1;
+    }
+    return 0;
 }
