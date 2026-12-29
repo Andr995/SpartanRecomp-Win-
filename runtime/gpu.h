@@ -87,6 +87,7 @@ void gpu_poll_fences(void);
 int  gpu_d3d11_shared(void **out_dev, void **out_ctx);
 void gpu_d3d11_lock(void);
 void gpu_d3d11_unlock(void);
+void *gpu_scene_depth(void *color, int enabled); /* borrowed SRV under gpu_d3d11_lock */
 const char *gpu_adapter_name(void);
 void gpu_set_aniso(int preset);
 int  gpu_msaa_samples(void);

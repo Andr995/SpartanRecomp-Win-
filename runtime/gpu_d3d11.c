@@ -88,10 +88,20 @@ typedef struct {
     ID3D11RenderTargetView *rtv1x, *hi_rtv, *ms_rtv;
     ID3D11ShaderResourceView *srv1x, *hi_srv;
     int written, dirty, stale, scale, ms_stale;
+    ID3D11RenderTargetView *scene_rtv;
+    ID3D11ShaderResourceView *scene_srv;
+    unsigned scene_draws;
+    int presented;
 } Target;
 static Target targets[64];
 static int ntargets;
 static Target *active_ms_target;
+/* The game shares one depth surface between the two scanout targets and
+ * sometimes clears it before vblank. Track which color frame owns it. */
+static Target *scene_owner;
+static ID3D11DepthStencilView *scene_dsv; /* borrowed from dep_cache */
+static unsigned scene_writes;
+static int trace_enabled;
 
 /* ---- hashing ---- */
 static uint64_t h64(const void *p, size_t n, uint64_t h) {
@@ -128,10 +138,14 @@ static struct { uint64_t k; ID3D11RasterizerState   *rs; } rs_cache[ST_CACHE_SZ]
 static struct { uint64_t k; ID3D11SamplerState      *ss; } ss_cache[ST_CACHE_SZ];
 static struct { uint64_t k, hash; ID3D11Texture2D *tex; ID3D11ShaderResourceView *srv; uint32_t age; } tex_cache[TEX_CACHE_SZ];
 static uint32_t tex_clock;
-static struct { uint64_t k; ID3D11Texture2D *tex; ID3D11DepthStencilView *dsv; } dep_cache[DEP_CACHE_SZ];
+static struct { uint64_t k; ID3D11Texture2D *tex; ID3D11DepthStencilView *dsv; ID3D11ShaderResourceView *srv; } dep_cache[DEP_CACHE_SZ];
 
 static void clear_depth_cache(void) {
+    scene_owner = NULL;
+    scene_dsv = NULL;
+    for (int i = 0; i < ntargets; i++) targets[i].scene_draws = 0;
     for (int i = 0; i < DEP_CACHE_SZ; i++) {
+        if (dep_cache[i].srv) ID3D11ShaderResourceView_Release(dep_cache[i].srv);
         if (dep_cache[i].dsv) ID3D11DepthStencilView_Release(dep_cache[i].dsv);
         if (dep_cache[i].tex) ID3D11Texture2D_Release(dep_cache[i].tex);
         memset(&dep_cache[i], 0, sizeof dep_cache[i]);
@@ -518,7 +532,18 @@ static Target *find_target(uint32_t addr) {
     return NULL;
 }
 
+static void release_scene(Target *tg) {
+    if (scene_owner == tg) { scene_owner = NULL; scene_dsv = NULL; }
+    if (tg->scene_rtv) ID3D11RenderTargetView_Release(tg->scene_rtv);
+    if (tg->scene_srv) ID3D11ShaderResourceView_Release(tg->scene_srv);
+    tg->scene_rtv = NULL;
+    tg->scene_srv = NULL;
+    tg->scene_draws = 0;
+    tg->presented = 0;
+}
+
 static void release_target_gpu(Target *tg, int keep_1x) {
+    release_scene(tg);
     if (active_ms_target == tg) active_ms_target = NULL;
     if (tg->ms_rtv) { ID3D11RenderTargetView_Release(tg->ms_rtv); tg->ms_rtv = NULL; }
     if (tg->ms)     { ID3D11Texture2D_Release(tg->ms); tg->ms = NULL; }
@@ -536,7 +561,8 @@ static void release_target_gpu(Target *tg, int keep_1x) {
     }
 }
 
-static void blit_copy(ID3D11ShaderResourceView *src, ID3D11RenderTargetView *dst, uint32_t dst_w, uint32_t dst_h) {
+static void blit_shader(ID3D11ShaderResourceView *src, ID3D11RenderTargetView *dst,
+                        uint32_t dst_w, uint32_t dst_h, ID3D11PixelShader *shader) {
     end_pass();
     unbind_ps_srvs();
     ID3D11DeviceContext_OMSetRenderTargets(ctx, 1, &dst, NULL);
@@ -548,7 +574,7 @@ static void blit_copy(ID3D11ShaderResourceView *src, ID3D11RenderTargetView *dst
     ID3D11DeviceContext_IASetInputLayout(ctx, NULL);
     ID3D11DeviceContext_IASetPrimitiveTopology(ctx, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     ID3D11DeviceContext_VSSetShader(ctx, util_vs, NULL, 0);
-    ID3D11DeviceContext_PSSetShader(ctx, util_copy_ps, NULL, 0);
+    ID3D11DeviceContext_PSSetShader(ctx, shader, NULL, 0);
     ID3D11DeviceContext_PSSetShaderResources(ctx, 0, 1, &src);
     ID3D11DeviceContext_PSSetSamplers(ctx, 0, 1, &lin_clamp_smp);
     ID3D11DeviceContext_Draw(ctx, 3, 0);
@@ -556,7 +582,12 @@ static void blit_copy(ID3D11ShaderResourceView *src, ID3D11RenderTargetView *dst
     draws_unflushed++;
 }
 
+static void blit_copy(ID3D11ShaderResourceView *src, ID3D11RenderTargetView *dst, uint32_t w, uint32_t h) {
+    blit_shader(src, dst, w, h, util_copy_ps);
+}
+
 static void upload_1x_from_ram(Target *tg) {
+    tg->scene_draws = 0;
     if (!tg->tex1x) return;
     ID3D11DeviceContext_UpdateSubresource(ctx, (ID3D11Resource *)tg->tex1x, 0, NULL, G + tg->addr, tg->pitch, 0);
     if (tg->hi && tg->hi != tg->tex1x)
@@ -679,32 +710,107 @@ static ID3D11DepthStencilView *depth_target(uint32_t addr, uint32_t w, uint32_t 
     if (!create) return NULL;
     if (free_i < 0) {
         free_i = 0;
+        if (scene_dsv == dep_cache[0].dsv) { scene_owner = NULL; scene_dsv = NULL; }
+        if (dep_cache[0].srv) ID3D11ShaderResourceView_Release(dep_cache[0].srv);
         ID3D11DepthStencilView_Release(dep_cache[0].dsv);
         ID3D11Texture2D_Release(dep_cache[0].tex);
+        memset(&dep_cache[0], 0, sizeof dep_cache[0]);
     }
     D3D11_TEXTURE2D_DESC td;
     memset(&td, 0, sizeof td);
     td.Width = sw; td.Height = sh; td.MipLevels = 1; td.ArraySize = 1;
-    td.Format = ms ? DXGI_FORMAT_D32_FLOAT_S8X24_UINT : DXGI_FORMAT_R32G8X24_TYPELESS;
+    td.Format = DXGI_FORMAT_R32G8X24_TYPELESS;
     td.SampleDesc.Count = ms ? gmsaa : 1;
     td.Usage = D3D11_USAGE_DEFAULT;
-    td.BindFlags = D3D11_BIND_DEPTH_STENCIL | (ms ? 0u : D3D11_BIND_SHADER_RESOURCE);
+    td.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
     ID3D11Texture2D *tex = NULL;
     ID3D11DepthStencilView *dsv = NULL;
-    if (FAILED(ID3D11Device_CreateTexture2D(dev, &td, NULL, &tex))) return NULL;
-    if (ms) {
-        ID3D11Device_CreateDepthStencilView(dev, (ID3D11Resource *)tex, NULL, &dsv);
-    } else {
-        D3D11_DEPTH_STENCIL_VIEW_DESC dsvd;
-        memset(&dsvd, 0, sizeof dsvd);
-        dsvd.Format = DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
-        dsvd.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
-        ID3D11Device_CreateDepthStencilView(dev, (ID3D11Resource *)tex, &dsvd, &dsv);
+    if (FAILED(ID3D11Device_CreateTexture2D(dev, &td, NULL, &tex))) {
+        /* Retain regular MSAA on drivers that can't expose multisampled depth. */
+        if (!ms) return NULL;
+        td.Format = DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
+        td.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+        if (FAILED(ID3D11Device_CreateTexture2D(dev, &td, NULL, &tex))) return NULL;
+        fprintf(stderr, "stw: multisampled depth sampling unavailable, skipping screen-space rays\n");
+    }
+    D3D11_DEPTH_STENCIL_VIEW_DESC dsvd = {0};
+    dsvd.Format = DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
+    dsvd.ViewDimension = ms ? D3D11_DSV_DIMENSION_TEXTURE2DMS : D3D11_DSV_DIMENSION_TEXTURE2D;
+    if (FAILED(ID3D11Device_CreateDepthStencilView(dev, (ID3D11Resource *)tex, &dsvd, &dsv))) {
+        ID3D11Texture2D_Release(tex);
+        return NULL;
     }
     dep_cache[free_i].k = key;
     dep_cache[free_i].tex = tex;
     dep_cache[free_i].dsv = dsv;
     return dsv;
+}
+
+/* Store just the scene's depth in a single-sample R32 texture. Keep the
+ * busiest pass so a late, small HUD pass cannot replace the world depth. */
+static void capture_scene_depth(void) {
+    Target *tg = scene_owner;
+    if (!tg || scene_writes < 8 || scene_writes <= tg->scene_draws) return;
+    int k = 0;
+    while (k < DEP_CACHE_SZ && dep_cache[k].dsv != scene_dsv) k++;
+    if (k == DEP_CACHE_SZ) return;
+    int ms = ms_on(tg->w, tg->h);
+    if (!dep_cache[k].srv) {
+        D3D11_TEXTURE2D_DESC desc;
+        ID3D11Texture2D_GetDesc(dep_cache[k].tex, &desc);
+        if (!(desc.BindFlags & D3D11_BIND_SHADER_RESOURCE)) return;
+        D3D11_SHADER_RESOURCE_VIEW_DESC view = {0};
+        view.Format = DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
+        view.ViewDimension = ms ? D3D11_SRV_DIMENSION_TEXTURE2DMS : D3D11_SRV_DIMENSION_TEXTURE2D;
+        if (!ms) view.Texture2D.MipLevels = 1;
+        if (FAILED(ID3D11Device_CreateShaderResourceView(dev, (ID3D11Resource *)dep_cache[k].tex,
+                                                         &view, &dep_cache[k].srv))) return;
+    }
+    static ID3D11PixelShader *resolve;
+    if (ms && !resolve) {
+        static const char *src =
+            "Texture2DMS<float> z: register(t0);\n"
+            "float resolve_depth(float4 p: SV_Position): SV_Target {\n"
+            "  uint w,h,n; z.GetDimensions(w,h,n); float d=1;\n"
+            "  for(uint i=0;i<n;++i) d=min(d,z.Load(int2(p.xy),i)); return d; }\n";
+        ID3DBlob *b = NULL;
+        if (!compile_hlsl(src, "resolve_depth", "ps_5_0", &b)) return;
+        ID3D11Device_CreatePixelShader(dev, ID3D10Blob_GetBufferPointer(b), ID3D10Blob_GetBufferSize(b), NULL, &resolve);
+        ID3D10Blob_Release(b);
+        if (!resolve) return;
+    }
+    uint32_t w = SCL(tg->w), h = SCL(tg->h);
+    if (!tg->scene_srv) {
+        D3D11_TEXTURE2D_DESC td = {0};
+        td.Width = w; td.Height = h; td.MipLevels = 1; td.ArraySize = 1;
+        td.Format = DXGI_FORMAT_R32_FLOAT;
+        td.SampleDesc.Count = 1;
+        td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+        ID3D11Texture2D *tex = NULL;
+        if (FAILED(ID3D11Device_CreateTexture2D(dev, &td, NULL, &tex))) return;
+        ID3D11Device_CreateRenderTargetView(dev, (ID3D11Resource *)tex, NULL, &tg->scene_rtv);
+        ID3D11Device_CreateShaderResourceView(dev, (ID3D11Resource *)tex, NULL, &tg->scene_srv);
+        ID3D11Texture2D_Release(tex);
+        if (!tg->scene_rtv || !tg->scene_srv) { release_scene(tg); return; }
+    }
+    blit_shader(dep_cache[k].srv, tg->scene_rtv, w, h, ms ? resolve : util_copy_ps);
+    tg->scene_draws = scene_writes;
+}
+
+/* Called with gpu_lock held. The returned view is borrowed for this pass. */
+void *gpu_scene_depth(void *color, int enabled) {
+    if (!enabled && trace_enabled)
+        for (int i = 0; i < ntargets; i++) release_scene(&targets[i]);
+    trace_enabled = enabled;
+    if (!enabled) return NULL;
+    for (int i = 0; i < ntargets; i++) {
+        Target *tg = &targets[i];
+        if (tg->hi_srv != color) continue;
+        if (tg == scene_owner) capture_scene_depth();
+        tg->presented = 1;
+        return tg->scene_draws ? tg->scene_srv : NULL;
+    }
+    return NULL;
 }
 
 void gpu_clear_depth(uint32_t zeta_addr, uint32_t width, uint32_t height, float depth, uint32_t stencil, int mask) {
@@ -713,6 +819,11 @@ void gpu_clear_depth(uint32_t zeta_addr, uint32_t width, uint32_t height, float 
     ID3D11DepthStencilView *dsv = depth_target(zeta_addr, width, height, 1);
     if (dsv) {
         UINT fl = ((mask & 1) ? D3D11_CLEAR_DEPTH : 0) | ((mask & 2) ? D3D11_CLEAR_STENCIL : 0);
+        if ((mask & 1) && scene_dsv == dsv) {
+            capture_scene_depth();
+            scene_owner = NULL;
+            scene_dsv = NULL;
+        }
         ID3D11DeviceContext_ClearDepthStencilView(ctx, dsv, fl, depth, (UINT8)stencil);
         draws_unflushed++;
     }
@@ -727,6 +838,8 @@ int gpu_clear_color(uint32_t addr, uint32_t pitch, uint32_t width, uint32_t heig
     if (tg && tg->hi_rtv) {
         end_pass();
         float c[4] = { ((argb >> 16) & 255) / 255.f, ((argb >> 8) & 255) / 255.f, (argb & 255) / 255.f, ((argb >> 24) & 255) / 255.f };
+        tg->scene_draws = 0;
+        if (scene_owner == tg) { scene_owner = NULL; scene_dsv = NULL; }
         ID3D11DeviceContext_ClearRenderTargetView(ctx, tg->hi_rtv, c);
         tg->written = 1; tg->dirty = 1; tg->ms_stale = 1;
         draws_unflushed++;
@@ -1440,6 +1553,22 @@ void gpu_draw(const GpuDraw *d_in) {
         else { use_ms = 0; gmsaa = 1; clear_depth_cache(); dsv = depth_target(d->zeta_addr, d->width, d->height, 1); }
     } else if (active_ms_target) {
         end_pass();
+    }
+
+    if (trace_enabled && tg->w >= 640 && tg->h >= 480) {
+        if (tg->presented) {
+            tg->presented = 0;
+            tg->scene_draws = 0;
+            if (scene_owner == tg) { scene_owner = NULL; scene_dsv = NULL; }
+        }
+        if (d->depth_enable && d->depth_write && dsv) {
+            if (scene_owner != tg || scene_dsv != dsv) {
+                scene_owner = tg;
+                scene_dsv = dsv;
+                scene_writes = 0;
+            }
+            scene_writes++;
+        }
     }
 
     /* Bind render targets BEFORE binding PS SRVs to satisfy D3D11 hazard tracking */

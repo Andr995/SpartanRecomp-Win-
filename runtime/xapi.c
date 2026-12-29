@@ -13,6 +13,9 @@
 #include "kernel.h"
 #include "input.h"
 #include "nv2a.h"
+#ifdef _WIN32
+#include "player_refills.h"
+#endif
 
 #define ERROR_SUCCESS 0
 #define PAD_HANDLE_BASE 0x4000u
@@ -114,6 +117,12 @@ uint32_t lib_XInputGetState(CPU *c, const uint32_t *a) {      /* (HANDLE, XINPUT
     int port = a[0] >= PAD_HANDLE_BASE && a[0] < PAD_HANDLE_BASE + 4 ? (int)(a[0] - PAD_HANDLE_BASE) : 0;
     if (input_poll_port(port, &p)) return ERROR_DEVICE_NOT_CONNECTED;       /* a controller was unplugged */
     if (port == 0) scripted_input(&p);
+#ifdef _WIN32
+    if (port == 0) {
+        StwSettings cfg = stw_settings_get();
+        stw_refill_player(cfg.cheat_health, cfg.cheat_power, cfg.cheat_arrows);
+    }
+#endif
     {                                                       /* windowed runs: trace pad changes (and the scene flag) to /tmp/stw_input.log */
         static PadState seen;
         if (memcmp(&p, &seen, sizeof p)) {

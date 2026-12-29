@@ -18,7 +18,7 @@ jobs:
         run: |
           python -m pip install "capstone>=5.0,<6"
           python scripts/test_lift_switch.py
-      - name: Build Windows runtime (stw.exe)
+      - name: Build Windows runtime and test player refills
         shell: pwsh
         run: |
           if (-not (Get-Command gcc -ErrorAction SilentlyContinue)) {
@@ -27,6 +27,10 @@ jobs:
           }
           gcc --version
           .\build.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          gcc -std=c11 scripts/test_player_refills.c -o build/test_player_refills.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\build\test_player_refills.exe
 
   macos:
     runs-on: macos-latest

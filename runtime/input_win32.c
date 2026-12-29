@@ -183,6 +183,10 @@ static void cfg_load(void) {
             else if (sscanf(line, "res=%lf", &v) == 1 && v >= 0 && v <= 4) cfg.scale = (int)v;
             else if (sscanf(line, "aa=%lf", &v) == 1 && v >= 0 && v <= 6) cfg.aa = (int)v;
             else if (sscanf(line, "sharpen=%lf", &v) == 1 && v >= 0 && v <= 100) cfg.sharpen = (int)v;
+            else if (sscanf(line, "raytrace=%lf", &v) == 1) cfg.raytrace = v == 1;
+            else if (sscanf(line, "cheat_health=%lf", &v) == 1) cfg.cheat_health = v == 1;
+            else if (sscanf(line, "cheat_power=%lf", &v) == 1) cfg.cheat_power = v == 1;
+            else if (sscanf(line, "cheat_arrows=%lf", &v) == 1) cfg.cheat_arrows = v == 1;
             else if (sscanf(line, "bloomhq=%lf", &v) == 1) cfg.bloom_hq = v != 0;
             else if (sscanf(line, "aniso=%lf", &v) == 1 && v >= 0 && v <= 3) cfg.aniso = (int)v;
             else if (sscanf(line, "color_profile=%lf", &v) == 1 && v >= 0 && v <= 3) cfg.color_profile = (int)v;
@@ -219,6 +223,8 @@ static void cfg_save(void) {
     fprintf(f, "aa=%d\nsharpen=%d\nbloomhq=%d\n", cfg.aa, cfg.sharpen, cfg.bloom_hq);
     fprintf(f, "aniso=%d\ncolor_profile=%d\nvibrance=%d\ngamma=%d\ndeband=%d\nvignette=%d\nbicubic=%d\nvsync=%d\nlanguage=%d\n",
             cfg.aniso, cfg.color_profile, cfg.vibrance, cfg.gamma, cfg.deband, cfg.vignette, cfg.bicubic, cfg.vsync, cfg.language);
+    fprintf(f, "raytrace=%d\ncheat_health=%d\ncheat_power=%d\ncheat_arrows=%d\n",
+            cfg.raytrace, cfg.cheat_health, cfg.cheat_power, cfg.cheat_arrows);
     fprintf(f, "game_root=%s\niso=%s\n", cfg.game_root, cfg.iso);
     fprintf(f, "pad_map=");
     for (int i = 0; i < PO_COUNT; i++) fprintf(f, "%d%s", cfg.pad.map[i], i + 1 < PO_COUNT ? "," : "\n");

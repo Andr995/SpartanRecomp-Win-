@@ -1,4 +1,4 @@
-/* Windows host display, post-processing presenter (Direct3D 11 + DXGI) and 4-tab startup Launcher
+/* Windows host display, post-processing presenter (Direct3D 11 + DXGI) and 5-tab startup Launcher
  * (port of runtime/display_metal.m and runtime/launcher_pad.m).
  */
 #define COBJMACROS
@@ -87,7 +87,7 @@ static void rmdirs_local(const char *dir) {
 }
 
 /* ============================================================================================
- * Startup 4-Tab Win32 Launcher
+ * Startup 5-Tab Win32 Launcher
  * ============================================================================================ */
 enum {
     IDC_TABS = 100,
@@ -144,7 +144,11 @@ enum {
     IDC_QUAL_BICUBIC     = 510,
     IDC_QUAL_VSYNC       = 511,
     IDC_QUAL_PRESET_ENH  = 512,
-    IDC_QUAL_PRESET_ORIG = 513
+    IDC_QUAL_PRESET_ORIG = 513,
+    IDC_QUAL_RT          = 514,
+    IDC_CHEAT_HEALTH     = 601,
+    IDC_CHEAT_POWER      = 602,
+    IDC_CHEAT_ARROWS     = 603
 };
 
 #define WM_LAUNCH_EXT_PROG  (WM_APP + 1)
@@ -153,14 +157,15 @@ enum {
 #define WM_LAUNCH_PREP_STEP (WM_APP + 4)
 #define WM_LAUNCH_PREP_DONE (WM_APP + 5)
 
+enum { TAB_COUNT = 5 };
 typedef struct {
     HWND hwnd, tabs, play_btn, quit_btn;
     HFONT font, font_bold, font_mono;
     int cur_tab, done_modal, play_clicked;
 
     /* Tab containers (arrays of child HWNDs per tab) */
-    HWND tab_views[4][64];
-    int  ntab_views[4];
+    HWND tab_views[TAB_COUNT][64];
+    int  ntab_views[TAB_COUNT];
 
     /* Display & mouse controls */
     HWND game_status, choose_iso_btn, choose_dir_btn, ext_bar, ext_cancel_btn;
@@ -196,6 +201,7 @@ typedef struct {
     HWND qual_aa, qual_aniso, qual_sharp, qual_sharp_val;
     HWND qual_prof, qual_vib, qual_vib_val, qual_gamma, qual_gamma_val;
     HWND qual_bloom, qual_deband, qual_bicubic, qual_vig, qual_vsync;
+    HWND qual_rt, cheat_health, cheat_power, cheat_arrows;
 } LauncherUI;
 
 static LauncherUI g_lu;
@@ -205,7 +211,7 @@ static HWND lu_add(int tab, const char *cls, const char *txt, DWORD style, int x
                              cls, txt, WS_CHILD | (tab == 0 ? WS_VISIBLE : 0) | style,
                              x, y, w, h, g_lu.hwnd, (HMENU)(uintptr_t)id, GetModuleHandleA(NULL), NULL);
     SendMessageA(c, WM_SETFONT, (WPARAM)(f ? f : g_lu.font), TRUE);
-    if (tab >= 0 && tab < 4 && g_lu.ntab_views[tab] < 64)
+    if (tab >= 0 && tab < TAB_COUNT && g_lu.ntab_views[tab] < 64)
         g_lu.tab_views[tab][g_lu.ntab_views[tab]++] = c;
     return c;
 }
@@ -225,7 +231,7 @@ static void lu_switch_tab(int tab) {
     g_lu.cur_tab = tab;
     g_lu.rec_action = -1;
     g_lu.rec_pad_out = -1;
-    for (int t = 0; t < 4; t++) {
+    for (int t = 0; t < TAB_COUNT; t++) {
         for (int i = 0; i < g_lu.ntab_views[t]; i++)
             ShowWindow(g_lu.tab_views[t][i], t == tab ? SW_SHOW : SW_HIDE);
     }
@@ -544,6 +550,7 @@ static void lu_apply_quality_to_ui(const StwSettings *c) {
     snprintf(b, sizeof b, "%.2f", c->gamma / 100.0);
     SetWindowTextA(g_lu.qual_gamma_val, b);
 
+    SendMessageA(g_lu.qual_rt, BM_SETCHECK, c->raytrace ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageA(g_lu.qual_bloom,   BM_SETCHECK, c->bloom_hq ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageA(g_lu.qual_deband,  BM_SETCHECK, c->deband   ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageA(g_lu.qual_bicubic, BM_SETCHECK, c->bicubic  ? BST_CHECKED : BST_UNCHECKED, 0);
@@ -571,6 +578,10 @@ static void lu_save_main_settings(void) {
     if (pr >= 0 && pr <= 3) c.color_profile = pr;
     c.vibrance = (int)SendMessageA(g_lu.qual_vib, TBM_GETPOS, 0, 0);
     c.gamma    = (int)SendMessageA(g_lu.qual_gamma, TBM_GETPOS, 0, 0);
+    c.raytrace = SendMessageA(g_lu.qual_rt, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    c.cheat_health = SendMessageA(g_lu.cheat_health, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    c.cheat_power = SendMessageA(g_lu.cheat_power, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    c.cheat_arrows = SendMessageA(g_lu.cheat_arrows, BM_GETCHECK, 0, 0) == BST_CHECKED;
     c.bloom_hq = SendMessageA(g_lu.qual_bloom,   BM_GETCHECK, 0, 0) == BST_CHECKED;
     c.deband   = SendMessageA(g_lu.qual_deband,  BM_GETCHECK, 0, 0) == BST_CHECKED;
     c.bicubic  = SendMessageA(g_lu.qual_bicubic, BM_GETCHECK, 0, 0) == BST_CHECKED;
@@ -585,7 +596,7 @@ static LRESULT CALLBACK launcher_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         NMHDR *nm = (NMHDR *)lp;
         if (nm && nm->idFrom == IDC_TABS && nm->code == TCN_SELCHANGE) {
             int t = (int)SendMessageA(g_lu.tabs, TCM_GETCURSEL, 0, 0);
-            if (t >= 0 && t < 4) lu_switch_tab(t);
+            if (t >= 0 && t < TAB_COUNT) lu_switch_tab(t);
         }
         break;
     }
@@ -698,6 +709,7 @@ static LRESULT CALLBACK launcher_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
         if (id == IDC_QUAL_PRESET_ENH) {
             StwSettings c = stw_settings_get();
+            c.raytrace = SendMessageA(g_lu.qual_rt, BM_GETCHECK, 0, 0) == BST_CHECKED;
             c.aa = 5;            /* MSAA 4x + FXAA 3.11 */
             c.aniso = 3;         /* 16x anisotropic */
             c.sharpen = 35;      /* CAS 35% */
@@ -715,6 +727,7 @@ static LRESULT CALLBACK launcher_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         }
         if (id == IDC_QUAL_PRESET_ORIG) {
             StwSettings c = stw_settings_get();
+            c.raytrace = 0;
             c.aa = 0;
             c.aniso = 0;
             c.sharpen = 0;
@@ -947,8 +960,8 @@ static void run_launcher_win32(void) {
     g_lu.tabs = CreateWindowExA(0, WC_TABCONTROLA, "", WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS,
                                 12, 12, ww - 24, wh - 68, g_lu.hwnd, (HMENU)(uintptr_t)IDC_TABS, wc.hInstance, NULL);
     SendMessageA(g_lu.tabs, WM_SETFONT, (WPARAM)g_lu.font, TRUE);
-    const char *tnames[4] = { "Display and mouse", "Controls", "Controller", "Quality" };
-    for (int i = 0; i < 4; i++) {
+    const char *tnames[TAB_COUNT] = { "Display and mouse", "Controls", "Controller", "Quality", "Cheats" };
+    for (int i = 0; i < TAB_COUNT; i++) {
         TCITEMA ti; memset(&ti, 0, sizeof ti);
         ti.mask = TCIF_TEXT; ti.pszText = (char *)tnames[i];
         SendMessageA(g_lu.tabs, TCM_INSERTITEMA, i, (LPARAM)&ti);
@@ -1124,7 +1137,9 @@ static void run_launcher_win32(void) {
     g_lu.qual_deband  = lu_add(3, "BUTTON", "Gradient debanding",             BS_AUTOCHECKBOX, ox + 265, oy + 224, 250, 22, IDC_QUAL_DEBAND,  g_lu.font);
     g_lu.qual_bicubic = lu_add(3, "BUTTON", "Catmull-Rom sharp scaling",      BS_AUTOCHECKBOX, ox,       oy + 252, 250, 22, IDC_QUAL_BICUBIC, g_lu.font);
     g_lu.qual_vig     = lu_add(3, "BUTTON", "Subtle cinematic vignette",      BS_AUTOCHECKBOX, ox + 265, oy + 252, 250, 22, IDC_QUAL_VIG,     g_lu.font);
-    g_lu.qual_vsync   = lu_add(3, "BUTTON", "VSync (reduce screen tearing)",  BS_AUTOCHECKBOX, ox,       oy + 280, 300, 22, IDC_QUAL_VSYNC,   g_lu.font);
+    g_lu.qual_vsync   = lu_add(3, "BUTTON", "VSync (reduce screen tearing)",  BS_AUTOCHECKBOX, ox,       oy + 280, 250, 22, IDC_QUAL_VSYNC,   g_lu.font);
+    g_lu.qual_rt = lu_add(3, "BUTTON", "Screen-space ray tracing (F8)", BS_AUTOCHECKBOX,
+                          ox + 265, oy + 280, 265, 22, IDC_QUAL_RT, g_lu.font);
 
     lu_add(3, "BUTTON", "Apply Recommended Enhanced", BS_PUSHBUTTON, ox,       oy + 318, 220, 30, IDC_QUAL_PRESET_ENH,  g_lu.font_bold);
     lu_add(3, "BUTTON", "Reset to Original",          BS_PUSHBUTTON, ox + 232, oy + 318, 160, 30, IDC_QUAL_PRESET_ORIG, g_lu.font);
@@ -1133,7 +1148,31 @@ static void run_launcher_win32(void) {
            0, ox, oy + 362, 535, 36, 0, g_lu.font);
     lu_add(3, "STATIC", "In game: F4 = Color profile, F5 = Toggle filters (A/B), F6 = Cycle AA, F7 = Sharpening",
            0, ox, oy + 404, 535, 22, 0, g_lu.font_bold);
+    lu_add(3, "STATIC", "Ray tracing adds contact shadows and indirect light from visible surfaces. It may reduce frame rate, especially at high resolutions.",
+           0, ox, oy + 440, 535, 52, 0, g_lu.font);
     lu_apply_quality_to_ui(&c);
+
+    /* Tab 4: Cheats */
+    lu_add(4, "STATIC", "Player cheats", 0, ox, oy, 530, 24, 0, g_lu.font_bold);
+    lu_add(4, "STATIC", "Choose any combination. You can also switch each cheat on or off during play.",
+           0, ox, oy + 30, 530, 38, 0, g_lu.font);
+    g_lu.cheat_health = lu_add(4, "BUTTON", "Refill health    (Ctrl+1)", BS_AUTOCHECKBOX,
+                               ox, oy + 78, 510, 24, IDC_CHEAT_HEALTH, g_lu.font_bold);
+    lu_add(4, "STATIC", "Restores health while alive. A single lethal hit can still kill you.",
+           0, ox + 20, oy + 108, 505, 38, 0, g_lu.font);
+    g_lu.cheat_power = lu_add(4, "BUTTON", "Refill power    (Ctrl+2)", BS_AUTOCHECKBOX,
+                              ox, oy + 162, 510, 24, IDC_CHEAT_POWER, g_lu.font_bold);
+    lu_add(4, "STATIC", "Keeps the power bar full for special attacks.",
+           0, ox + 20, oy + 192, 505, 38, 0, g_lu.font);
+    g_lu.cheat_arrows = lu_add(4, "BUTTON", "Unlimited arrows    (Ctrl+3)", BS_AUTOCHECKBOX,
+                               ox, oy + 246, 510, 24, IDC_CHEAT_ARROWS, g_lu.font_bold);
+    lu_add(4, "STATIC", "Refills your quiver to 30 arrows.",
+           0, ox + 20, oy + 276, 505, 38, 0, g_lu.font);
+    lu_add(4, "STATIC", "These settings persist between sessions. Switching a cheat off stops future refills.",
+           0, ox, oy + 342, 530, 46, 0, g_lu.font);
+    SendMessageA(g_lu.cheat_health, BM_SETCHECK, c.cheat_health, 0);
+    SendMessageA(g_lu.cheat_power, BM_SETCHECK, c.cheat_power, 0);
+    SendMessageA(g_lu.cheat_arrows, BM_SETCHECK, c.cheat_arrows, 0);
 
     /* Bottom buttons */
     g_lu.quit_btn = CreateWindowExA(0, "BUTTON", "Quit", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
@@ -1334,6 +1373,25 @@ static void act_filters_toggle(void) {
     flash_title(q_filters_on ? "Post-processing filters: ON" : "Post-processing filters: OFF (raw comparison)");
 }
 
+static void act_extra(int key) {
+    StwSettings c = stw_settings_get();
+    int *setting;
+    const char *label;
+    switch (key) {
+    case VK_F8: setting = &c.raytrace; label = "Screen-space ray tracing"; break;
+    case '1': setting = &c.cheat_health; label = "Health refill"; break;
+    case '2': setting = &c.cheat_power; label = "Power refill"; break;
+    case '3': setting = &c.cheat_arrows; label = "Unlimited arrows"; break;
+    default: return;
+    }
+    *setting = !*setting;
+    if (key == VK_F8 && *setting) q_filters_on = 1;
+    stw_settings_put(&c);
+    char msg[96];
+    snprintf(msg, sizeof msg, "%s: %s", label, *setting ? "ON" : "OFF");
+    flash_title(msg);
+}
+
 static void act_aa(void) {
     load_quality();
     static const char *anames[7] = { "Off", "FXAA 3.11", "MSAA 2x", "MSAA 4x", "MSAA 8x", "MSAA 4x + FXAA 3.11", "MSAA 8x + FXAA 3.11" };
@@ -1476,6 +1534,10 @@ static LRESULT CALLBACK game_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     case WM_KEYDOWN: {
         int repeat = (lp & (1 << 30)) != 0;
+        if (wp == VK_F8 || ((GetKeyState(VK_CONTROL) & 0x8000) && wp >= '1' && wp <= '3')) {
+            if (!repeat) act_extra((int)wp);
+            return 0;
+        }
         if (!repeat) {
             if (wp == VK_F1)  { act_scale(-1); return 0; }
             if (wp == VK_F2)  { act_scale(1);  return 0; }
@@ -1913,6 +1975,69 @@ static void upload_post_cb(float bicubic_on) {
     }
 }
 
+/* Trace a short hemisphere of rays through the depth of the visible scene.
+ * Positions are in units of the center pixel's view distance. The original
+ * game uses perspective depth with a far clear of 1. Approximate its FOV
+ * since the guest vertex programs don't expose a common projection matrix. */
+static ID3D11PixelShader *screen_trace_shader(void) {
+    static int tried;
+    static ID3D11PixelShader *shader;
+    if (tried) return shader;
+    tried = 1;
+    static const char *src =
+        "Texture2D<float4> colorTex : register(t0);\n"
+        "Texture2D<float> depthTex : register(t1);\n"
+        "SamplerState linearClamp : register(s0);\n"
+        "float zAt(int2 p) { return rcp(max(1.001 - depthTex.Load(int3(p,0)), 0.001)); }\n"
+        "float3 tangentAt(int2 p, int2 stepDir, float z, float2 xy, float2 delta) {\n"
+        "  float a = zAt(p + stepDir) / z, b = zAt(p - stepDir) / z;\n"
+        "  float3 center = float3(xy,1);\n"
+        "  return abs(a-1) < abs(b-1) ? float3(xy+delta,1)*a-center : center-float3(xy-delta,1)*b;\n"
+        "}\n"
+        "float4 fs_trace(float4 pos: SV_Position, float2 uv: TEXCOORD0): SV_Target {\n"
+        "  int2 p = int2(pos.xy); uint w,h; depthTex.GetDimensions(w,h);\n"
+        "  float2 size = float2(w,h); float3 base = colorTex.Load(int3(p,0)).rgb;\n"
+        "  float raw = depthTex.Load(int3(p,0));\n"
+        "  if(raw <= 0.0001 || raw >= 0.99999 || any(pos.xy < 1) || any(pos.xy > size-1)) return float4(base,1);\n"
+        "  float2 view = float2(1.6,1.2), xy = (uv-0.5)*view;\n"
+        "  float z = zAt(p);\n"
+        "  float3 dx = tangentAt(p,int2(1,0),z,xy,float2(view.x/w,0));\n"
+        "  float3 dy = tangentAt(p,int2(0,1),z,xy,float2(0,view.y/h));\n"
+        "  float3 n = normalize(cross(dy,dx));\n"
+        "  float3 axis = normalize(cross(n,abs(n.x)<0.9 ? float3(1,0,0) : float3(0,1,0)));\n"
+        "  float3 side = cross(n,axis);\n"
+        "  float3 origin = float3(xy,1)+n*0.0015;\n"
+        "  float occ = 0; float3 bounce = 0;\n"
+        "  [loop] for(int i=0;i<8;i++) {\n"
+        "    float angle = i*2.39996323, cosTheta = sqrt((i+0.5)/8.0);\n"
+        "    float3 dir = cosTheta*n+sqrt(1-cosTheta*cosTheta)*(cos(angle)*axis+sin(angle)*side);\n"
+        "    float previous = -1;\n"
+        "    [loop] for(int j=1;j<=8;j++) {\n"
+        "      float travel = 0.002*j*(j+1);\n"
+        "      float3 ray = origin + dir*travel;\n"
+        "      float2 q = ray.xy/(ray.z*view)+0.5;\n"
+        "      if(any(q<=0) || any(q>=1)) break;\n"
+        "      float dz = ray.z-zAt(int2(q*size))/z;\n"
+        "      float thickness = 0.006+travel*0.28;\n"
+        "      if(previous<0 && dz>=0 && dz<thickness) {\n"
+        "        float weight = (1-smoothstep(0.03,0.15,travel))*(1-smoothstep(thickness*0.5,thickness,dz));\n"
+        "        float3 hit = colorTex.SampleLevel(linearClamp,q,0).rgb;\n"
+        "        occ += weight; bounce += weight*hit*hit; break;\n"
+        "      }\n"
+        "      previous = dz;\n"
+        "    }\n"
+        "  }\n"
+        "  float3 lit = base*(1-0.48*occ/8.0) + (0.25+base)*bounce*(0.6/8.0);\n"
+        "  return float4(saturate(lit),1);\n"
+        "}\n";
+    ID3DBlob *b = NULL;
+    if (!compile_disp_hlsl(src, "fs_trace", "ps_5_0", &b)) return NULL;
+    ID3D11Device_CreatePixelShader(p_dev, ID3D10Blob_GetBufferPointer(b), ID3D10Blob_GetBufferSize(b), NULL, &shader);
+    ID3D10Blob_Release(b);
+    if (!shader) fprintf(stderr, "stw: could not create screen-space tracing shader\n");
+    return shader;
+}
+
 static void run_filter_pass(ID3D11PixelShader *ps, ID3D11ShaderResourceView *src, ID3D11RenderTargetView *dst,
                             uint32_t w, uint32_t h) {
     ID3D11ShaderResourceView *null_srv = NULL;
@@ -1952,8 +2077,22 @@ static void draw_srv_locked(ID3D11ShaderResourceView *srv, uint32_t src_w, uint3
     if (!p_bb_rtv || !bb_w || !bb_h) return;
 
     int apply_fx = filters && q_filters_on && src_w > 0 && src_h > 0;
+    ID3D11ShaderResourceView *depth = gpu_scene_depth(srv, apply_fx && stw_settings_get().raytrace);
     if (apply_fx) {
         int ping = 0;
+        if (depth) {
+            ID3D11PixelShader *trace = screen_trace_shader();
+            ensure_filt_slot(ping, src_w, src_h);
+            if (trace && filt_rtv[ping] && filt_srv[ping]) {
+                ID3D11ShaderResourceView *empty = NULL;
+                ID3D11DeviceContext_OMSetRenderTargets(p_ctx, 0, NULL, NULL);
+                ID3D11DeviceContext_PSSetShaderResources(p_ctx, 1, 1, &depth);
+                run_filter_pass(trace, srv, filt_rtv[ping], src_w, src_h);
+                ID3D11DeviceContext_PSSetShaderResources(p_ctx, 1, 1, &empty);
+                srv = filt_srv[ping];
+                ping ^= 1;
+            }
+        }
         if (q_fxaa) {
             ensure_filt_slot(ping, src_w, src_h);
             if (filt_rtv[ping]) { run_filter_pass(p_ps_fxaa, srv, filt_rtv[ping], src_w, src_h); srv = filt_srv[ping]; ping ^= 1; }

@@ -43,7 +43,7 @@ Compared to the upstream macOS-only repository (`Metal` + `Cocoa`), this fork ad
 | Area | Additions in this fork |
 | :--- | :--- |
 | **Native D3D11 Renderer** | Ported NV2A GPU pipeline (`runtime/gpu_d3d11.c`), vertex shader translator (`runtime/vsh_hlsl.c`), and register-combiner pixel shader translator (`runtime/psh_hlsl.c`) to **Direct3D 11 / HLSL SM 5.0** with async `D3D11_QUERY_EVENT` fences, target aliasing, and z-fail shadow volume depth clamping. |
-| **Win32 Launcher & Input** | Native 4-tab Win32 Launcher (`Display and mouse`, `Controls`, `Controller`, `Quality`) in `runtime/display_win32.c`, Raw Input mouse look (`runtime/input_win32.c` using `VK_*` keycodes), dynamic **XInput** (up to 4 controllers + rumble) in `runtime/pad_win32.c`, and 48 kHz IEEE float **WinMM** audio in `runtime/audio.c`. |
+| **Win32 Launcher & Input** | Native 5-tab Win32 Launcher (`Display and mouse`, `Controls`, `Controller`, `Quality`, `Cheats`) in `runtime/display_win32.c`, Raw Input mouse look (`runtime/input_win32.c` using `VK_*` keycodes), dynamic **XInput** (up to 4 controllers + rumble) in `runtime/pad_win32.c`, and 48 kHz IEEE float **WinMM** audio in `runtime/audio.c`. |
 | **Win32 4 GB Guest Mapping** | Native `CreateFileMappingA` 256 MB RAM aliasing (`G+0`, `G+0x80000000`, `G+0xF0000000`) + `VirtualAlloc` + `AddVectoredExceptionHandler` demand-commit (`runtime/main.c`), plus self-contained SHA-1 / HMAC-SHA1 / SHA-256 and `SRWLOCK` pthreads shim (`runtime/win_compat.h`). |
 | **Chunked `lifted.c` Compiler** | Added `tools/compile_lifted.py` integrated into `runtime/prepare_win32.c` and `build.ps1`. Automatically splits the ~80 MB / ~28,300-function `lifted.c` into parallel cached chunks and links via `@objs.rsp`, preventing 32-bit `cc1.exe` MinGW out-of-memory crashes during first-run preparation. |
 | **Upgraded AA & Texture Filters** | Added **FXAA 3.11 Quality**, **MSAA 2x / 4x / 8x**, hybrid **MSAA 4x + FXAA 3.11** / **MSAA 8x + FXAA 3.11**, configurable **Anisotropic Filtering up to 16x**, **AMD FidelityFX CAS** sharpening, and **Catmull-Rom 5-tap** presentation scaling. |
@@ -115,9 +115,21 @@ All keyboard, mouse, and Xbox/XInput controller bindings can be customized in th
 - `F5` — toggle all post-processing filters ON/OFF (instant A/B comparison)
 - `F6` — cycle anti-aliasing (`Off` → `FXAA 3.11` → `MSAA 2x/4x/8x` → hybrid combinations)
 - `F7` — cycle AMD FidelityFX CAS sharpening (`Off` / `25%` / `50%` / `75%`)
+- `F8` — toggle screen-space ray tracing
+- `Ctrl+1` — toggle automatic health refill while alive
+- `Ctrl+2` — toggle automatic power refill
+- `Ctrl+3` — toggle unlimited arrows
 - `F9` — release / recapture mouse cursor
 - `F10` / `Alt+Enter` — toggle borderless fullscreen
 - `Ctrl+Q` / `Alt+F4` — quit
+
+**Optional graphics and cheats on Windows**
+
+Open **Quality** for screen-space ray tracing or **Cheats** for individual refills. RecompLauncher also exposes these four switches. All start off and persist in the active profile. Hold Alt at startup to open the native launcher.
+
+The Direct3D 11 shader traces short rays against the frame's depth buffer to add contact shadows and bounced light. It only sees on-screen geometry. Edges and HUD elements may show artifacts. High resolutions can reduce the frame rate. No DXR hardware or ReShade installation is required. F5 suspends the effect with the other filters.
+
+Refills apply to the player during controller polls. Lethal hits and scripted deaths can still end a run. Turning a cheat off stops future refills and leaves current amounts intact. Normal game saves may retain resources acquired during play.
 
 Full controller and input documentation: [docs/CONTROLS.md](docs/CONTROLS.md).
 

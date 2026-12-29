@@ -43,6 +43,8 @@ typedef struct {
     int vsync;                                     /* DXGI Present swap interval 0/1 */
     int language;                                  /* Xbox XC_LANGUAGE: 1=EN, 3=DE, 4=FR, 5=ES, 6=IT */
     StwPadCfg pad;                                 /* game controller mapping and options (Controller tab) */
+    int raytrace;                                  /* screen-space contact shadows and bounce light */
+    int cheat_health, cheat_power, cheat_arrows;    /* independent refills, off by default */
 } StwSettings;   /* stw_settings.txt */
 StwSettings stw_settings_get(void);
 void stw_settings_put(const StwSettings *c);       /* clamps and saves */

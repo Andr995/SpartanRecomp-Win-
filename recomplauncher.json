@@ -87,6 +87,46 @@
       ]
     },
     {
+      "id": "raytrace",
+      "label": "Screen-space ray tracing",
+      "help": "F8 toggles contact shadows and indirect light from visible surfaces. May reduce performance.",
+      "defaults": { "raytrace": "0" },
+      "choices": [
+        { "label": "Off", "set": { "raytrace": "0" } },
+        { "label": "On", "set": { "raytrace": "1" } }
+      ]
+    },
+    {
+      "id": "cheat_health",
+      "label": "Cheat - Refill health",
+      "help": "Ctrl+1 refills health continuously while alive. Lethal hits can still kill you.",
+      "defaults": { "cheat_health": "0" },
+      "choices": [
+        { "label": "Off", "set": { "cheat_health": "0" } },
+        { "label": "On", "set": { "cheat_health": "1" } }
+      ]
+    },
+    {
+      "id": "cheat_power",
+      "label": "Cheat - Refill power",
+      "help": "Ctrl+2 toggles continuous power refills.",
+      "defaults": { "cheat_power": "0" },
+      "choices": [
+        { "label": "Off", "set": { "cheat_power": "0" } },
+        { "label": "On", "set": { "cheat_power": "1" } }
+      ]
+    },
+    {
+      "id": "cheat_arrows",
+      "label": "Cheat - Unlimited arrows",
+      "help": "Ctrl+3 keeps the quiver full.",
+      "defaults": { "cheat_arrows": "0" },
+      "choices": [
+        { "label": "Off", "set": { "cheat_arrows": "0" } },
+        { "label": "On", "set": { "cheat_arrows": "1" } }
+      ]
+    },
+    {
       "id": "launcher",
       "label": "Show the native launcher",
       "help": "Open the controller, keyboard, mouse and advanced graphics options before playing.",
