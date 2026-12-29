@@ -32,6 +32,9 @@ if ($TargetExe) {
 
 $Sha = (Get-Content "runtime\data\supported_xbe.sha256" -Raw).Trim()
 Set-Content -Path "$Build\xbe_id.h" -Value "#define STW_XBE_SHA256 `"$Sha`"" -Encoding ASCII
+# A checkout has no packaged build_id.txt. Invalidate the local DLL after lifter changes.
+$LiftId = (Get-FileHash "tools\lift.py" -Algorithm SHA256).Hash.Substring(0, 8).ToLowerInvariant()
+Add-Content -Path "$Build\xbe_id.h" -Value "#define STW_DEV_BUILD_ID `"dev-$LiftId`"" -Encoding ASCII
 
 $RtSrcs = @(
     "runtime/main.c",

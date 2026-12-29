@@ -1,8 +1,13 @@
-# SpartanRecomp-Win v1.0.1
+# SpartanRecomp-Win v1.0.2
 
 Native **Windows x64** static recompilation of **Spartan: Total Warrior** (Original Xbox, PAL/Europe), based on [ze-castro/spartan-total-warrior-recomp](https://github.com/ze-castro/spartan-total-warrior-recomp).
 
-## New in 1.0.1
+## Fixed in 1.0.2
+
+* Fixed a crash loading Act I, Chapter 2 (A Spartan Welcome). The translator now includes all 26 operations in the affected graphics routine.
+* Setup rebuilds the translated library once after updating. Wait for compilation to finish before playing. Keep your existing game data and saves.
+
+## RecompLauncher support
 
 * The Windows ZIP includes **recomplauncher.json** beside **stw.exe**. RecompLauncher can prepare the game from your Xbox ISO or extracted folder and launch it directly.
 * Change the resolution, aspect ratio, display mode, V-Sync and language in RecompLauncher. Enable the native launcher for more settings.
@@ -21,4 +26,4 @@ Native **Windows x64** static recompilation of **Spartan: Total Warrior** (Origi
 
 1. Install **Python 3.9+** and **MinGW-w64 GCC** or **LLVM Clang** in `PATH`. Allow about 12 GB of free space for setup.
 2. In **RecompLauncher**, select your PAL Xbox ISO or extracted folder, wait for setup to finish, then press **Play**.
-3. For standalone use, extract `SpartanRecomp-Win-v1.0.1-windows-x64.zip` into a new folder and run **stw.exe**. Standalone data normally lives in `%APPDATA%\Spartan Total Warrior Recomp`.
+3. For standalone use, extract `SpartanRecomp-Win-v1.0.2-windows-x64.zip` into a new folder and run **stw.exe**. Standalone data normally lives in `%APPDATA%\Spartan Total Warrior Recomp`.

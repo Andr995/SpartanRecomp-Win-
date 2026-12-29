@@ -18,6 +18,9 @@
 #ifndef STW_XBE_SHA256
 #define STW_XBE_SHA256 ""
 #endif
+#ifndef STW_DEV_BUILD_ID
+#define STW_DEV_BUILD_ID "dev"
+#endif
 
 static void make_dirs_recursive(const char *dir) {
     char p[1100];
@@ -175,7 +178,7 @@ const char *stw_build_id(void) {
     snprintf(p, sizeof p, "%s/build_id.txt", stw_resources_dir());
     FILE *f = fopen(p, "r");
     if (f) { if (fgets(id, sizeof id, f)) id[strcspn(id, "\r\n")] = 0; fclose(f); }
-    if (!id[0]) snprintf(id, sizeof id, "dev");
+    if (!id[0]) snprintf(id, sizeof id, "%s", STW_DEV_BUILD_ID);
     return id;
 }
 void stw_lifted_path(char *out, size_t n) {

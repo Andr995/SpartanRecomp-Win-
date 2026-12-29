@@ -811,7 +811,7 @@ class Fn:
 
 def resolve_switch_local(insns, ins, img, base, text, start):
     """jmp [idx*4+table] -> list of targets, mirroring discover.py's resolver, for functions
-    discovery never analysed. Bound = last `cmp r, imm` before the jmp; an optional byte-index
+    discovery never analysed. A range check can bound the table; an optional byte-index
     table (movzx idx, byte [r+tbl2]) maps the index to a table slot."""
     o = ins.operands[0]
     table = o.mem.disp & 0xFFFFFFFF
@@ -823,9 +823,18 @@ def resolve_switch_local(insns, ins, img, base, text, start):
     rd8 = lambda va: img[va - base] if base <= va < base + len(img) else None
     rd32 = lambda va: struct.unpack_from("<I", img, va - base)[0] if base <= va and va + 4 <= base + len(img) else None
     bound = None
-    for h in reversed(hist):
+    # A comparison that feeds SETcc or arithmetic isn't a switch guard. In
+    # particular, the D3D combiner compares a flag with 5 before dispatching
+    # 26 operations. Treating that as a six-entry bound traps in chapter 2.
+    for pos in range(len(hist) - 1, -1, -1):
+        h = hist[pos]
         if h.mnemonic == "cmp" and len(h.operands) == 2 and h.operands[1].type == X.X86_OP_IMM:
-            bound = (h.operands[1].imm & 0xFFFFFFFF) + 1
+            for branch in hist[pos + 1:]:
+                if branch.mnemonic in ("ja", "jbe", "jae", "jb"):
+                    bound = (h.operands[1].imm & 0xFFFFFFFF) + int(branch.mnemonic in ("ja", "jbe"))
+                    break
+                if branch.eflags or branch.mnemonic in ("call", "jmp", "ret"):
+                    break
             break
     byte_tbl = None
     for h in reversed(hist):
